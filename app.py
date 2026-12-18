@@ -4,9 +4,9 @@ import os
 import threading
 import time
 from datetime import datetime, timedelta
-from aiogram import Bot, Dispatcher, types, F
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
-from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from aiogram.types import BufferedInputFile, Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from dotenv import load_dotenv
 import logging
@@ -28,6 +28,12 @@ logging.basicConfig(level=logging.INFO)
 
 load_dotenv()
 TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_USER_IDS = {
+    int(value.strip())
+    for value in os.getenv("ADMIN_USER_IDS", "").split(",")
+    if value.strip()
+}
+
 
 if not TOKEN:
     raise ValueError("❌ ТОКЕН НЕ НАЙДЕН!")
@@ -127,6 +133,10 @@ def load_reminders_into_scheduler():
                     args=[user_id, name, "Тур"]
                 )
 
+def can_manage_catalog(message: Message) -> bool:
+    return message.from_user is not None and message.from_user.id in ADMIN_USER_IDS
+
+
 # ========== КОМАНДЫ БОТА ==========
 
 @dp.message(CommandStart())
@@ -189,6 +199,10 @@ async def cmd_help(message: Message):
 
 @dp.message(Command("add"))
 async def cmd_add(message: Message):
+    if not can_manage_catalog(message):
+        await message.reply("Эта команда доступна только администраторам каталога.")
+        return
+
     try:
         parts = message.text.split("/add ")[1].split("|")
         name = parts[0].strip()
@@ -229,7 +243,7 @@ async def cmd_list(message: Message):
     conn.close()
     
     if not olymps:
-        await message.reply("📭 Список олимпиад пуст. Добавь первую через /add!")
+        await message.reply("📭 Список олимпиад пуст.")
         return
 
     keyboard_buttons = []
@@ -313,6 +327,10 @@ async def cmd_view(message: Message):
 
 @dp.message(Command("delete"))
 async def cmd_delete(message: Message):
+    if not can_manage_catalog(message):
+        await message.reply("Эта команда доступна только администраторам каталога.")
+        return
+
     try:
         olymp_id = int(message.text.split()[1])
         conn = sqlite3.connect(DB_PATH)
@@ -485,10 +503,8 @@ async def cmd_export(message: Message):
         text += f"Описание: {olymp[5]}\n"
         text += "-" * 30 + "\n"
     
-    import io
-    file = io.BytesIO(text.encode('utf-8'))
     await message.reply_document(
-        types.InputFile(file, filename=filename),
+        BufferedInputFile(text.encode("utf-8"), filename=filename),
         caption="📤 Вот твой список олимпиад!"
     )
 

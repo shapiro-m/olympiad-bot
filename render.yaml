@@ -6,4 +6,6 @@ services:
     dockerfilePath: ./Dockerfile
     envVars:
       - key: BOT_TOKEN
-        value: 8808389966:AAEF2DVKDZ5uwZiJcLet6YuqsL08D_IOXg0
+        sync: false
+      - key: ADMIN_USER_IDS
+        sync: false
